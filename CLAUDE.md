@@ -14,7 +14,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Several `ledger/` modules carry a `demo()` self-check runnable as
 `python -m ledger.<module>`: `assistant`, `attach`, `docs`, `export`, `invest`,
 `accounts`, `archive`, `auth`, `clearance`, `facts`, `interest`, `notify`,
-`people`, `settle`, `spend`, `weekly`. These assert the behaviour that is awkward to unit-test
+`people`, `settle`, `spend`, `weekly`, `history`. These assert the behaviour that is awkward to unit-test
 (file round-trips, compounding maths, JSON parsing) and run in CI-adjacent
 fashion — keep them passing.
 
@@ -49,7 +49,7 @@ Copy the real signature, including the arguments you are not using.
 
 ## Architecture
 
-**One Google Sheets workbook is the entire database.** Eight tabs, eight
+**One Google Sheets workbook is the entire database.** Nine tabs, nine
 modules, no SQL:
 
 | Tab | Module | Holds |
@@ -62,6 +62,7 @@ modules, no SQL:
 | `people` | `ledger/people.py` | Who rolls up under whom |
 | `deleted` | `ledger/archive.py` | Every removed row, and how to put it back |
 | `users` | `ledger/accounts.py` | Name/password accounts, when `[accounts]` is on |
+| `history` | `ledger/history.py` | Every change to the four money tabs, before and after, for undo |
 
 `store._open_worksheet(secrets, tab)` is the single door to the workbook; it
 creates a missing tab rather than raising.
@@ -621,6 +622,13 @@ Three rules hold it together:
 A service account cannot send as you — the Gmail API needs domain-wide
 delegation, Workspace-only, the same wall as Drive in `attach.py`. Plain SMTP
 with an app password is the one route a personal account has.
+
+**`notify.changed` also feeds the History page** (`history.log`), before it decides
+whether to email, so a change is logged even with no `[notify]`. The log is written
+on a background thread and never fails a save; `tests/conftest.py` turns it off in
+the suite so it cannot race a fake sheet. Undo is a new write through the normal
+functions, found by the record's cells, and refuses when the record changed since;
+undoing a deletion restores from the archive so the Deleted page cannot do it twice.
 
 Note `set_for_month` writes twice on the hand-it-on path, so that action sends
 two notices. Both are true; the second reads `moved_to: — → Vihar`.

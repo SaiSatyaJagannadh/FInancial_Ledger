@@ -159,7 +159,14 @@ def test_currencies_are_never_mixed():
 #: page *move* these rows — they hold a deleted one and put it back — which is
 #: not the same as adding them up. `compute`, `store`, `facts`, `export` and
 #: the assistant are the ones that must never appear here.
-MAY_TOUCH = ["ledger/archive.py", "views/clearance.py", "views/deleted.py"]
+#: History logs and undoes these rows like any other; it sums nothing.
+MAY_TOUCH = [
+    "ledger/archive.py",
+    "ledger/history.py",
+    "views/clearance.py",
+    "views/deleted.py",
+    "views/history.py",
+]
 
 
 def test_nothing_else_in_the_app_sums_these_rows():
