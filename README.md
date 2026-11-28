@@ -183,8 +183,11 @@ Actions**:
 | `LEDGER_SECRETS_TOML` | The app's whole secrets file, including `[notify]` with `to` and `password` |
 | `WEEKLY_EXTRA_TO` | The second address (optional) |
 
-Test it from **Actions → Weekly interest email → Run workflow**. The log says
-only whether it was sent.
+Test it from **Actions → Weekly interest email → Run workflow**, or from the
+app's **Weekly email** page, which also shows what the email will say and the
+last few runs. The page needs a `[github]` section in the app's secrets with a
+`token` that can run Actions on this repository. The log says only whether it
+was sent.
 
 ## Security
 

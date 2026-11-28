@@ -651,6 +651,8 @@ two notices. Both are true; the second reads `moved_to: — → Vihar`.
   `LEDGER_SECRETS_TOML` (the app's secrets file) and `WEEKLY_EXTRA_TO`, uses
   `interest.still_due` so it matches the page, and refuses to send "nothing due"
   when the tab could not be read. Its log never names a person or an amount.
+  `views/weekly_email.py` previews it and starts the job through GitHub's API with
+  the app's `[github] token`. Without a token the page only previews.
 - NVIDIA's endpoint has no speech-to-text, so there is no voice input.
 - Sheets turns number-shaped text into a number before storing it, so a note of
   `+919876543210`, `007` or `2.50` reads back as `919876543210`, `7` or `2.5`. Checked on
