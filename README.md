@@ -127,7 +127,7 @@ amounts, and there is no way to read that screen which is true.
 
 | Page | What it is for |
 |---|---|
-| **Ledger** | Totals, per-person balances, and a drill-down into anyone's entries |
+| **Ledger** | Totals, per-person balances, and a drill-down into anyone's entries. Filter by period, people and balance (still owes me, settled, I owe them); the interest line follows the people chosen |
 | **Add entry** | The form. Clears itself after a save, ready for the next one |
 | **Edit entries** | Find a row by person, ledger, year or free text, then change or remove it |
 | Anywhere entries are listed | Tick several rows and delete them in one confirmed step. The confirmation lists every one by name and figure, and each is archived to **Deleted** before it goes |
@@ -135,6 +135,7 @@ amounts, and there is no way to read that screen which is true.
 | **Interest** | What each person owes in interest, kept out of the ledger totals. Copy a whole month forward rather than retyping it |
 | **Spending** / **Add spending** | General expenses, deliberately kept out of the lending totals |
 | **Debt clearance** | Money handed over to clear somebody's old debt, filed under the name it was given under, with a photo of the receipt if you have one. Filter by either name, year or free text; edit or delete any row, and a deleted one goes to **Deleted** like everything else. A record only — it is added to no total anywhere |
+| **History** | Every change, by day and month, with who made it and an Undo for each |
 | **Deleted** | Every removed row — ledger, interest or debt clearance — with what it said and when it went, and a way to put it back |
 | **Download** | Excel, PDF, or a summary to send by WhatsApp or email |
 
@@ -183,8 +184,11 @@ Actions**:
 | `LEDGER_SECRETS_TOML` | The app's whole secrets file, including `[notify]` with `to` and `password` |
 | `WEEKLY_EXTRA_TO` | The second address (optional) |
 
-Test it from **Actions → Weekly interest email → Run workflow**. The log says
-only whether it was sent.
+Test it from **Actions → Weekly interest email → Run workflow**, or from the
+app's **Weekly email** page, which also shows what the email will say and the
+last few runs. The page needs a `[github]` section in the app's secrets with a
+`token` that can run Actions on this repository. The log says only whether it
+was sent.
 
 ## Security
 

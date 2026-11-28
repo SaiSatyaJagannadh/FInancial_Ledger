@@ -208,6 +208,11 @@ def changed(kind: str, action: str, *, before=None, after=None,
     `sender` exists so the self-check and the tests can watch what would go out
     without a network or a password anywhere near them.
     """
+    # Every write passes through here, so this is where the History page is fed.
+    from ledger import history
+
+    history.log(kind, action, before, after, secrets)
+
     config = settings(secrets)
     if config is None and sender is None:
         return False

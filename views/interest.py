@@ -415,7 +415,7 @@ if not here:
 
 ANYONE = "Everyone"
 ANY_MONTH = "All months"
-filter_who, filter_month = st.columns(2)
+filter_who, filter_month, filter_status = st.columns(3)
 with filter_who:
     # Grouped people are offered by their group, as everywhere else.
     charged = sorted({c.person for c in here})
@@ -441,6 +441,13 @@ if picked != ANYONE:
     shown = [c for c in shown if c.person in families[picked]]
 if chosen_month != ANY_MONTH:
     shown = [c for c in shown if c.month == chosen_month]
+with filter_status:
+    counts = {s: sum(interest.status_of(c) == s for c in shown) for s in interest.STATUS_FILTERS}
+    counts["All"] = len(shown)
+    chosen_status = st.selectbox("Status", interest.STATUS_FILTERS,
+                                 format_func=lambda s: f"{s} ({counts[s]})")
+if chosen_status != "All":
+    shown = [c for c in shown if interest.status_of(c) == chosen_status]
 shown = sorted(shown, key=lambda c: (c.date, c.person), reverse=True)
 
 if not shown:
@@ -481,10 +488,15 @@ def _edit(charge) -> None:
         paid_now_text = st.text_input(
             f"Given so far ({charge.currency.symbol})",
             value=f"{charge.paid_minor / 100:.2f}" if charge.partly_paid else "",
-            help="What has been handed over. The rest stays as still due.",
+            help="What has been handed over. The rest stays as still due. More "
+                 "than this month's interest goes onto later months still due.",
             key=fk("i_paid"),
         )
     note = st.text_input("Purpose", value=charge.note, key=fk("i_note"))
+    comments = st.text_input(
+        "Comments", value=charge.comments, key=fk("i_comments"),
+        help="Anything about what was given: how, when, by whom.",
+    )
     link, upload = attachment_field(charge, key=fk("i"))
 
     # Already handed on? Then this comes up ticked and pointed at the same
@@ -530,7 +542,7 @@ def _edit(charge) -> None:
             key=fk("i_book"),
         )
 
-    edited, problems = None, []
+    edited, problems, spread = None, [], []
     try:
         minor_now = to_minor(amount)
         paid_now = {
@@ -541,14 +553,21 @@ def _edit(charge) -> None:
             paid_now = to_minor(paid_now_text) if paid_now_text.strip() else 0
         if minor_now <= 0:
             problems.append("Interest must be more than zero.")
-        elif happened == PARTLY and not 0 < paid_now < minor_now:
-            problems.append("Given so far must be more than nothing and less "
-                            "than the amount.")
+        elif happened == PARTLY and paid_now <= 0:
+            problems.append("Given so far must be more than nothing.")
         else:
+            extra = max(0, paid_now - minor_now)
+            spread = interest.spread_extra(charges, charge, extra) if extra else []
             edited = replace(
-                charge, amount_minor=minor_now, paid_minor=paid_now,
-                note=note.strip(), attachment=link.strip(), source="manual",
+                charge, amount_minor=minor_now, paid_minor=min(paid_now, minor_now),
+                note=note.strip(), comments=comments.strip(),
+                attachment=link.strip(), source="manual",
             )
+            if spread:
+                st.caption(f"The extra **{format_money(extra, charge.currency)}** goes "
+                           "onto " + ", ".join(
+                               f"{b.month_label} ({format_money(a.paid_minor - b.paid_minor, b.currency)})"
+                               for b, a in spread) + ".")
             if edited.partly_paid:
                 st.caption(f"**{format_money(edited.remaining_minor, charge.currency)}"
                            "** still due after this.")
@@ -582,6 +601,9 @@ def _edit(charge) -> None:
             elif clear_mark:
                 edited = replace(edited, moved_to="")
             interest.replace_row(charge, edited)
+            for before, after in spread:
+                # Each re-reads its own row first, like every edit.
+                interest.replace_row(before, after)
             did = ""
             if also:
                 # Same guard as the add form: ticking this twice must not put

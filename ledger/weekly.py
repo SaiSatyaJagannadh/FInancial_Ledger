@@ -80,6 +80,72 @@ def send(environ=os.environ, today: date | None = None) -> str:
     return notify.last_error()
 
 
+#: The workflow the Weekly email page starts. A fork sets `[github] repo`.
+REPO = "SaiSatyaJagannadh/FInancial_Ledger"
+WORKFLOW = "weekly-interest.yml"
+
+
+def github(secrets: dict | None) -> dict | None:
+    """The app's `[github]` section, or None when there is no token.
+
+    The token needs only "Actions: read and write" on this one repository. With
+    it, the Weekly email page can start the job; without it the job still runs
+    every Monday.
+    """
+    section = (secrets or {}).get("github") or {}
+    try:
+        section = dict(section)
+    except Exception:  # noqa: BLE001 — a malformed section is just "off"
+        return None
+    token = str(section.get("token") or "").strip()
+    if not token:
+        return None
+    return {"token": token, "repo": str(section.get("repo") or REPO).strip()}
+
+
+def _api(config: dict, method: str, path: str, **kwargs):
+    import requests
+
+    return requests.request(
+        method,
+        f"https://api.github.com/repos/{config['repo']}/actions/workflows/{WORKFLOW}{path}",
+        headers={"Authorization": f"Bearer {config['token']}",
+                 "Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28"},
+        timeout=15, **kwargs,
+    )
+
+
+def trigger(config: dict) -> str:
+    """Start the weekly job now. Returns "" when GitHub accepted it, else why not."""
+    try:
+        reply = _api(config, "POST", "/dispatches", json={"ref": "main"})
+    except Exception as exc:  # noqa: BLE001 — a page shows the reason, never a traceback
+        return f"Could not reach GitHub ({type(exc).__name__})."
+    if reply.status_code == 204:
+        return ""
+    if reply.status_code in (401, 403, 404):
+        return (f"GitHub refused ({reply.status_code}). Check the token can run "
+                f"Actions on {config['repo']}.")
+    return f"GitHub answered {reply.status_code}."
+
+
+def recent_runs(config: dict, count: int = 5) -> list[dict]:
+    """The last few runs, newest first, or [] when GitHub cannot be asked."""
+    try:
+        reply = _api(config, "GET", f"/runs?per_page={count}")
+        reply.raise_for_status()
+        runs = reply.json().get("workflow_runs", [])
+    except Exception:  # noqa: BLE001
+        return []
+    return [{
+        "started": (r.get("created_at") or "")[:16].replace("T", " ") + " UTC",
+        "how": "Every Monday" if r.get("event") == "schedule" else "Sent by hand",
+        "result": {"success": "Sent", "failure": "Not sent"}.get(
+            r.get("conclusion") or "", (r.get("status") or "").replace("_", " ")),
+    } for r in runs]
+
+
 def demo() -> None:
     aug, sep = date(2026, 8, 1), date(2026, 9, 1)
     charges = [
@@ -99,6 +165,8 @@ def demo() -> None:
     # Nothing is sent, and nothing is read, without the secrets.
     assert "no [notify]" in send({"LEDGER_SECRETS_TOML": "[sheet]\nurl='x'"})
     assert "not valid TOML" in send({"LEDGER_SECRETS_TOML": "[notify"})
+    assert github({}) is None and github({"github": {"token": " "}}) is None
+    assert github({"github": {"token": "t"}}) == {"token": "t", "repo": REPO}
     print("weekly: ok")
 
 

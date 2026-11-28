@@ -44,5 +44,7 @@ st.navigation({
         st.Page("views/assistant.py", title="Assistant", icon=":material/forum:"),
         st.Page("views/export.py", title="Download", icon=":material/download:"),
         st.Page("views/deleted.py", title="Deleted", icon=":material/restore_from_trash:"),
+        st.Page("views/weekly_email.py", title="Weekly email", icon=":material/mail:"),
+        st.Page("views/history.py", title="History", icon=":material/history:"),
     ],
 }, expanded=True).run()

@@ -30,7 +30,7 @@ WORKSHEET = "interest"
 #: one place to the right and silently rewrite people's history.
 COLUMNS = [
     "date", "person", "amount", "currency", "rate_percent", "note", "source",
-    "kind", "attachment", "moved_to", "paid",
+    "kind", "attachment", "moved_to", "paid", "comments",
 ]
 
 REQUIRED = ("date", "person", "amount")
@@ -91,6 +91,8 @@ class Charge:
     #: None (a row written before the column existed) reads as the old meaning:
     #: all of it if the row said "given" or had been handed on, else nothing.
     paid_minor: int | None = None
+    #: Free text about what was handed over: how, when, by whom.
+    comments: str = ""
 
     def __post_init__(self) -> None:
         if not self.person.strip():
@@ -172,6 +174,7 @@ class Charge:
             source=str(row.get("source") or "").strip().lower(),
             row=row_number,
             paid_minor=paid,
+            comments=str(row.get("comments") or "").strip(),
         )
 
     def to_row(self) -> list[str]:
@@ -190,6 +193,7 @@ class Charge:
             self.attachment,
             self.moved_to,
             f"{paid_whole}.{paid_frac:02d}",
+            self.comments,
         ]
 
 
@@ -571,6 +575,53 @@ def still_due(charges: list[Charge], currency: Currency) -> list[dict]:
     ]
     rows.sort(key=lambda r: (-r["remaining_minor"], r["person"]))
     return rows
+
+
+#: The Interest list's status filter, in the order it is offered.
+STATUS_FILTERS = ("All", "Still due", "Partly due", "Cleared")
+
+
+def status_of(charge: Charge) -> str:
+    """Which status filter a charge falls under: nothing given, some, or all."""
+    if charge.remaining_minor == 0:
+        return "Cleared"
+    return "Partly due" if charge.partly_paid else "Still due"
+
+
+def spread_extra(charges: list[Charge], charge: Charge, extra_minor: int) -> list[tuple[Charge, Charge]]:
+    """Put money given beyond one month's interest onto later months still due.
+
+    Same person and currency, oldest month first, as (before, after) pairs to
+    write. Refuses rather than inventing a credit: when the later months owe
+    less than the extra, nothing is spread and the error says how much is left.
+    """
+    from dataclasses import replace
+
+    who = charge.person.casefold()
+    later = sorted(
+        (c for c in charges
+         if c.person.casefold() == who and c.currency is charge.currency
+         and c.date > charge.date and c.remaining_minor > 0 and c.row != charge.row),
+        key=lambda c: c.date,
+    )
+    room = sum(c.remaining_minor for c in later)
+    if extra_minor > room:
+        extra = format_money(extra_minor, charge.currency)
+        if not room:
+            raise EntryError(f"No interest is due after {charge.month_label} for the "
+                             f"extra {extra}.")
+        raise EntryError(f"Only {format_money(room, charge.currency)} is due after "
+                         f"{charge.month_label}, less than the extra {extra}.")
+    moves, left = [], extra_minor
+    for c in later:
+        if not left:
+            break
+        take = min(left, c.remaining_minor)
+        trail = f"{format_money(take, c.currency)} from the {charge.month_label} payment"
+        moves.append((c, replace(c, paid_minor=c.paid_minor + take, source="manual",
+                                 comments="; ".join(x for x in (c.comments, trail) if x))))
+        left -= take
+    return moves
 
 
 def reminder(row: dict) -> str:
