@@ -52,6 +52,19 @@ if which == "Only spending":
 elif which == "Only income":
     chosen = [t for t in chosen if t.kind is spend.Kind.earned]
 
+category_col, search_col = st.columns([2, 3])
+with category_col:
+    categories = st.multiselect("Category", sorted({t.category for t in chosen}),
+                                placeholder="Every category")
+with search_col:
+    search = st.text_input("Search", placeholder="Category, description or note")
+if categories:
+    chosen = [t for t in chosen if t.category in categories]
+if search.strip():
+    needle = search.strip().casefold()
+    chosen = [t for t in chosen
+              if needle in f"{t.category} {t.description} {t.note}".casefold()]
+
 if not chosen:
     st.info("Nothing matches those filters. Widen them and it comes back.")
     st.stop()

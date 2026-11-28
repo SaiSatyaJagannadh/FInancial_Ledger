@@ -86,6 +86,15 @@ def _settle_control(person: str, entries: list[Entry], currency: Currency, key: 
         st.rerun()
 
 
+#: The Balance filter: which arrangements to keep, by what is still owed.
+BALANCES = {
+    "Everyone": None,
+    "Still owes me": lambda net: net > 0,
+    "Settled": lambda net: net == 0,
+    "I owe them": lambda net: net < 0,
+}
+
+
 def render(entries: list[Entry], currency: Currency, key: str) -> None:
     """One currency's dashboard. Nothing here ever sees another currency."""
     money = lambda minor, decimals=True: format_money(minor, currency, decimals)  # noqa: E731
@@ -110,7 +119,7 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
         others = [n for n in families[head] if n != head]
         return f"{head}  (+{len(others)})" if others else head
 
-    left, right = st.columns([2, 3])
+    left, middle, right = st.columns([2, 1.8, 3])
     with left:
         # All time, not a recent window: an unsettled debt from 2020 is still
         # owed, and a default that hides it reads as "nobody owes you anything".
@@ -126,10 +135,20 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
             placeholder="Everyone",
             help="Leave empty for everyone. Picking a group includes its people.",
         )
+    with middle:
+        balance = st.selectbox("Balance", BALANCES, key=f"{key}_balance",
+                               help="Who still owes you, who is settled, or whom you owe.")
 
     # A group expands to its members before filtering; empty still means all.
     chosen = sorted({name for head in picked for name in families[head]})
     shown = filter_entries(entries, period=period, people=chosen, currency=currency)
+    keep = BALANCES[balance]
+    if keep is not None:
+        # By arrangement, so a group is kept or dropped whole, and every figure
+        # below (the tiles, the table, the entries) describes the same people.
+        kept = {p for g in by_group(shown, currency, parents) if keep(g.net_minor)
+                for p in g.people}
+        shown = [e for e in shown if e.person in kept]
     summary = totals(shown, currency)
 
     if not shown:
@@ -177,11 +196,17 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
     # off the dashboard entirely meant the only way to see it was to go looking
     # on another page; adding it to the totals would be a lie.
     _charges = [c for c in interest.load()[0] if c.currency is currency]
+    narrowed = bool(picked) or keep is not None
+    if narrowed:
+        # The interest line follows the people filter, so picking one person
+        # shows what they owe and have paid in interest, not everyone's.
+        here = {e.person for e in shown}
+        _charges = [c for c in _charges if c.person in here]
     if _charges:
         _total = interest.totals(_charges, currency)
         _split = interest.split_by_kind(_charges, currency)
         st.caption(
-            f"**Interest: {money(_total)}** "
+            f"**Interest{' for the people shown' if narrowed else ''}: {money(_total)}** "
             f"({money(_split[interest.Kind.due])} still due, "
             f"{money(_split[interest.Kind.given])} given). Recorded on the "
             "Interest page and **not** included in any figure above."
