@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from ledger.models import Direction
+
 from ledger import people as grouping
 from ledger.money import Currency, compact, format_money
 from ledger.ui import demo_banner, entry_table, load_ledger, md_plain, styles
@@ -100,7 +102,7 @@ if not mine:
 people = sorted({e.person for e in mine})
 years = sorted({e.date.year for e in mine}, reverse=True)
 
-person_col, ledger_col, year_col, search_col = st.columns([1.2, 1.2, 1, 2])
+person_col, ledger_col, year_col, way_col, search_col = st.columns([1.2, 1.2, 1, 1.2, 2])
 with person_col:
     who = st.selectbox("Person", [ANYONE, *people])
 with ledger_col:
@@ -109,6 +111,8 @@ with ledger_col:
     which = st.selectbox("Ledger", [ANY_LEDGER, *books])
 with year_col:
     year = st.selectbox("Year", [ANY_YEAR, *years])
+with way_col:
+    way = st.selectbox("Direction", ["Both ways", "I gave them", "They gave me back"])
 
 with search_col:
     search = st.text_input(
@@ -123,6 +127,9 @@ if which != ANY_LEDGER:
     shown = [e for e in shown if e.ledger == which]
 if year != ANY_YEAR:
     shown = [e for e in shown if e.date.year == int(year)]
+if way != "Both ways":
+    wanted = Direction.given if way == "I gave them" else Direction.received
+    shown = [e for e in shown if e.direction is wanted]
 if search.strip():
     needle = search.strip().lower()
     shown = [
