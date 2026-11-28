@@ -490,7 +490,7 @@ class TestAddingAColumnDoesNotShiftExistingRows:
 
     def test_everything_added_since_came_after_them(self):
         assert set(interest.COLUMNS[len(self.ORIGINAL):]) == {
-            "kind", "attachment", "moved_to", "paid"
+            "kind", "attachment", "moved_to", "paid", "comments"
         }
 
     def test_a_row_written_before_the_columns_existed_still_reads(self):
