@@ -308,8 +308,19 @@ def _edit_dialog(entry, people: list[str], ledgers: list[str]) -> None:
         st.caption(f"Originally {origin}. Editing marks it as typed in.")
 
     who, which = st.columns(2)
-    person = who.text_input("Person", value=entry.person, key=fk("e_person"))
-    ledger_name = which.text_input("Ledger", value=entry.ledger, key=fk("e_ledger"))
+    # Dropdowns of the names already in use, so a person is picked rather than
+    # retyped (a stray space or capital starts a second ledger for them). A new
+    # name can still be typed in.
+    # The callers pass no lists, so the names come from the ledger already
+    # loaded (cached, so no extra trip to Google).
+    every = load_ledger().entries
+    names = sorted({*people, *(e.person for e in every), entry.person}, key=str.casefold)
+    books = sorted({*ledgers, *(e.ledger for e in every if e.person == entry.person),
+                    entry.ledger}, key=str.casefold)
+    person = who.selectbox("Person", names, index=names.index(entry.person),
+                           accept_new_options=True, key=fk("e_person")) or ""
+    ledger_name = which.selectbox("Ledger", books, index=books.index(entry.ledger),
+                                  accept_new_options=True, key=fk("e_ledger")) or ""
 
     when_col, dir_col, amount_col = st.columns([1.2, 1.3, 1.2])
     when = when_col.date_input("Date", value=entry.date, format="DD/MM/YYYY", key=fk("e_date"))
