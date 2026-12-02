@@ -66,3 +66,43 @@ def test_a_second_record_does_not_show_the_firsts_typing():
     app.session_state["clicked_edit"] = True
     app.run()
     assert app.text_input[0].value == ""
+
+
+
+def _entry(person, ledger):
+    from datetime import date
+
+    from ledger.models import Direction, Entry
+    from ledger.money import Currency
+
+    return Entry(date=date(2026, 11, 2), person=person, ledger=ledger,
+                 direction=Direction.given, amount_minor=1_000_00,
+                 currency=Currency.INR, note="", source="manual", row=5)
+
+
+def _ledger_edit_app():
+    from datetime import date
+
+    from ledger import ui
+    from ledger.models import Direction, Entry
+    from ledger.money import Currency
+
+    entry = Entry(date=date(2026, 11, 2), person="RAVI", ledger="RAVI",
+                  direction=Direction.given, amount_minor=1_000_00,
+                  currency=Currency.INR, note="", source="manual", row=5)
+    ui._edit_dialog(entry, [], [])
+
+
+def test_person_and_ledger_offer_the_names_already_in_the_ledger(monkeypatch):
+    from ledger import ui
+    from ledger.store import LoadResult
+
+    monkeypatch.setattr(ui, "load_ledger", lambda: LoadResult(entries=[
+        _entry("RAVI", "RAVI"), _entry("RAVI", "UK LOAN"), _entry("KAVITA", "KAVITA")],
+        demo=False, problems=[]))
+    app = AppTest.from_function(_ledger_edit_app, default_timeout=30).run()
+    assert not app.exception, [str(e.message) for e in app.exception]
+    person = next(s for s in app.selectbox if s.label == "Person")
+    ledger = next(s for s in app.selectbox if s.label == "Ledger")
+    assert person.options == ["KAVITA", "RAVI"] and person.value == "RAVI"
+    assert ledger.options == ["RAVI", "UK LOAN"] and ledger.value == "RAVI"
