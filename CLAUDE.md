@@ -654,6 +654,8 @@ two notices. Both are true; the second reads `moved_to: — → Vihar`.
 - `store.upload_attachment` (the Drive multipart POST) has **no callers**.
   Attachments go into the `attachments` tab instead, for the reason above; the
   function is the record of a route that does not work on a personal account.
+- `ledger/settle.py` has no caller since the Ledger page's "Mark settled" button was
+  removed at the owner's request; it is still tested and self-checked.
 - `people.transfer_entries` has no caller either — the rule it encodes is
   right, but no page offers a move-money-inside-a-group action yet.
 - PDF exports print `INR`/`USD` rather than `₹` — fpdf's core fonts are
