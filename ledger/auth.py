@@ -606,6 +606,15 @@ def _password_gate() -> None:
     for problem in problems:
         st.warning(problem)
 
+    try:
+        # Names only, never values: says whether this browser's saved sign-in
+        # reached the server at all. Add ?signin_debug=1 to the address.
+        if st.query_params.get("signin_debug"):
+            st.caption("Cookies this page arrived with: "
+                       + (", ".join(sorted(st.context.cookies.keys())) or "none"))
+    except Exception:  # noqa: BLE001
+        pass
+
     why = st.session_state.get(_WHY)
     if why and not made:
         st.caption(f"Your saved sign-in in this browser was not accepted: {why}. "
