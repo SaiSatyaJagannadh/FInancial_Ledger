@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"></head><body>
+<script>
+// Reads the saved sign-in from this browser and hands it to the app.
+// Streamlit Cloud does not forward cookies to the server on every page load,
+// so the server cannot rely on seeing it; the page always can.
+(function () {
+  function send(type, extra) {
+    window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, extra), "*");
+  }
+  var sent = false;
+  window.addEventListener("message", function (event) {
+    var data = event.data || {};
+    if (data.type !== "streamlit:render" || sent) return;
+    sent = true;
+    var name = ((data.args || {}).name || "") + "=";
+    var hit = document.cookie.split("; ").find(function (c) { return c.indexOf(name) === 0; });
+    send("streamlit:setFrameHeight", {height: 0});
+    send("streamlit:setComponentValue", {value: hit ? hit.slice(name.length) : "", dataType: "json"});
+  });
+  send("streamlit:componentReady", {apiVersion: 1});
+})();
+</script>
+</body></html>

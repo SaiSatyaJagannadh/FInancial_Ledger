@@ -346,3 +346,26 @@ def test_home_refreshes_the_figures_without_signing_anybody_out(monkeypatch):
     assert cleared, "the cached sheet read should be dropped"
     assert switched == ["views/dashboard.py"]
     assert app.session_state[auth.SESSION] == "ravi@example.com", "still signed in"
+
+
+
+# Streamlit Cloud sent the server no cookies at all on a hard refresh, so the
+# saved sign-in is read in the browser instead (`_browser_cookie`).
+
+def test_a_cookie_the_server_never_saw_is_read_in_the_browser(monkeypatch):
+    token = current_token(monkeypatch)
+    state = session(monkeypatch, cookies={})          # the server was sent nothing
+    answers = iter([None, token])                     # not answered yet, then the token
+    monkeypatch.setattr(auth, "_browser_cookie", lambda: next(answers))
+
+    auth._restore()
+    assert auth.SESSION not in state and auth._RESTORED not in state   # ask again
+    auth._restore()
+    assert state[auth.SESSION] and state[auth._RESTORED]
+
+
+def test_no_saved_sign_in_anywhere_is_simply_nobody(monkeypatch):
+    state = session(monkeypatch, cookies={})
+    monkeypatch.setattr(auth, "_browser_cookie", lambda: "")
+    auth._restore()
+    assert auth.SESSION not in state and state[auth._RESTORED] and not state[auth._WHY]
