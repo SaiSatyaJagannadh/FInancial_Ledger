@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from datetime import date
 
-import altair as alt
-import pandas as pd
 import streamlit as st
 
 from ledger.compute import (
@@ -18,14 +16,13 @@ from ledger.compute import (
     by_person,
     filter_entries,
     ledger_breakdown,
-    monthly_given,
     totals,
 )
-from ledger import export, interest, people as grouping, settle, store
+from ledger import export, interest, people as grouping
 from ledger.models import Direction, Entry
 from ledger.money import Currency, compact, format_money
 from ledger.ui import (
-    clear_cache, demo_banner, entry_table, load_ledger, md_plain, ruled_table, styles,
+    demo_banner, entry_table, load_ledger, md_plain, ruled_table, styles,
 )
 
 styles()
@@ -37,55 +34,6 @@ st.title("Personal Ledger")
 st.caption(f"As of {date.today():%d %b %Y}")
 
 
-def _settle_control(person: str, entries: list[Entry], currency: Currency, key: str) -> None:
-    """Clear a person's balance by recording the repayment, not by deleting it.
-
-    Erasing the loan would lose the fact it ever happened. Writing the
-    repayment brings the net to zero and keeps the history, which is what a
-    ledger is for.
-    """
-    owed = settle.outstanding(entries, person, currency)
-    if owed <= 0:
-        st.caption("Settled, nothing outstanding.")
-        return
-
-    armed = f"settle_{key}_{person}"
-    books = settle.open_ledgers(entries, person, currency)
-
-    if not st.session_state.get(armed):
-        left, right = st.columns([3, 1.4])
-        left.caption(
-            f"Outstanding: **{format_money(owed, currency)}** across "
-            f"{len(books)} ledger{'s' if len(books) != 1 else ''}."
-        )
-        if right.button("Mark settled", key=f"sb_{key}_{person}", width="stretch",
-                        help="Record that this has been paid back in full"):
-            st.session_state[armed] = True
-            st.rerun()
-        return
-
-    st.warning(
-        f"Record **{format_money(owed, currency)}** as repaid by **{person}**? "
-        "This writes a received entry for each open ledger ("
-        + ", ".join(f"{name} {format_money(amount, currency)}" for name, amount in books)
-        + "), so the balance becomes zero. Nothing is deleted."
-    )
-    yes, no = st.columns(2)
-    if yes.button("Yes, settle", key=f"sy_{key}_{person}", type="primary", width="stretch"):
-        made = settle.balancing_entries(entries, person, currency)
-        try:
-            for one in made:
-                store.append(one)
-        except Exception as exc:  # noqa: BLE001 — surface whatever the sheet said
-            st.error(f"Could not settle: {exc}")
-        else:
-            clear_cache()
-            st.session_state[armed] = False
-            st.toast(f"{person} settled")
-            st.rerun()
-    if no.button("Cancel", key=f"sn_{key}_{person}", width="stretch"):
-        st.session_state[armed] = False
-        st.rerun()
 
 
 #: The entry list's Direction and Attachment filters.
@@ -264,15 +212,9 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
     )
     you_owe = [r for r in rows if r.net_minor < 0]
     if you_owe:
-        st.caption("You owe: " + ", ".join(r.person for r in you_owe) + ".")
+        st.caption("You owe: " + ", ".join(md_plain(r.person) for r in you_owe) + ".")
 
     with st.container(key=f"khata-list-{key}"):
-        if len(picked) == 1:
-            # One person or group chosen: settling their balance sits right here,
-            # where the per-person panels used to hold it.
-            for person in sorted(families[picked[0]]):
-                _settle_control(person, entries, currency, key)
-
         with st.expander("Every ledger, separately"):
             ruled_table(
                 [
@@ -289,40 +231,6 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
                 ],
                 numeric=("Given", "Received", "Net owed"),
                 lead="Net owed",
-            )
-
-    st.subheader("Who the money went to")
-    series = monthly_given(shown)
-    if not series:
-        st.info("No money went out in this period.")
-    else:
-        given = (pd.DataFrame(series).groupby("person", as_index=False)["amount_minor"].sum()
-                 .sort_values("amount_minor", ascending=False))
-        given["Amount"] = given["amount_minor"] / 100
-        given["Share"] = given["amount_minor"] / given["amount_minor"].sum()
-        given = given.rename(columns={"person": "Person"})
-        chart = (
-            alt.Chart(given)
-            .mark_arc(innerRadius=60)
-            .encode(
-                theta=alt.Theta("Amount:Q", stack=True),
-                color=alt.Color("Person:N", title=None, sort=list(given["Person"]),
-                                legend=alt.Legend(orient="right")),
-                order=alt.Order("Amount:Q", sort="descending"),
-                tooltip=[
-                    "Person:N",
-                    alt.Tooltip("Amount:Q", title=f"Given ({currency.value})", format=",.2f"),
-                    alt.Tooltip("Share:Q", format=".0%"),
-                ],
-            )
-            .properties(height=300)
-        )
-        st.altair_chart(chart, width="stretch")
-        with st.expander("View as table"):
-            ruled_table(
-                [{"Person": r.Person, "Given": money(int(r.amount_minor)), "Share": f"{r.Share:.0%}"}
-                 for r in given.itertuples()],
-                numeric=("Given", "Share"),
             )
 
     # Open from the start and last on the page: the rows are the ledger, and a
