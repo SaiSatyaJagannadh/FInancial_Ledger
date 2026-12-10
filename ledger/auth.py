@@ -150,6 +150,7 @@ _PENDING = "remember_pending"
 #: Set once a cookie has been read back into the session, so a sign-out later in
 #: the same run cannot be undone by the cookie that is still in `st.context`.
 _RESTORED = "remember_restored"
+_WHY = "remember_refused_because"
 
 
 def _remember_key(secrets: dict | None = None) -> bytes:
@@ -329,8 +330,17 @@ def _restore() -> None:
         return
     key = _remember_key()
     email, name = read_token(token, key)
-    if email and not _still_valid(email, token_claim(token), key):
-        email = ""
+    if token and not key:
+        why = "the app has no key to check it with"
+    elif token and not email:
+        why = "it is expired or was signed with a different key"
+    elif email and not _still_valid(email, token_claim(token), key):
+        why, email = "the password check did not match", ""
+    else:
+        why = ""
+    # Said on the sign-in screen, so a refresh that signs somebody out shows why
+    # instead of looking like the app forgot. Never the token itself.
+    st.session_state[_WHY] = why
     if email:
         st.session_state[SESSION] = email
         st.session_state[SESSION_NAME] = name or email
@@ -595,6 +605,11 @@ def _password_gate() -> None:
 
     for problem in problems:
         st.warning(problem)
+
+    why = st.session_state.get(_WHY)
+    if why and not made:
+        st.caption(f"Your saved sign-in in this browser was not accepted: {why}. "
+                   "Sign in again and it is saved afresh.")
 
     if made:
         st.success(

@@ -9,6 +9,8 @@ import pandas as pd
 import streamlit as st
 
 from ledger.compute import (
+    ENTRY_SORTS,
+    pick_entries,
     ALL_TIME,
     PERIODS,
     by_currency,
@@ -19,8 +21,8 @@ from ledger.compute import (
     monthly_given,
     totals,
 )
-from ledger import interest, people as grouping, settle, store
-from ledger.models import Entry
+from ledger import export, interest, people as grouping, settle, store
+from ledger.models import Direction, Entry
 from ledger.money import Currency, compact, format_money
 from ledger.ui import (
     clear_cache, demo_banner, entry_table, load_ledger, md_plain, ruled_table, styles,
@@ -85,6 +87,11 @@ def _settle_control(person: str, entries: list[Entry], currency: Currency, key: 
         st.session_state[armed] = False
         st.rerun()
 
+
+#: The entry list's Direction and Attachment filters.
+DIRECTIONS = {"Both ways": None, "I gave them": Direction.given,
+              "They gave me back": Direction.received}
+ATTACHED = {"Any": None, "With a document": True, "Without one": False}
 
 #: The Balance filter: which arrangements to keep, by what is still owed.
 BALANCES = {
@@ -252,46 +259,19 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
     )
     st.caption(
         f"Amounts in {currency.value}. Positive net = they owe you. Negative = you owe them."
-        + ("  Grouped people count as one arrangement. Open one below to "
-           "see each person." if any_group else "")
+        + ("  Grouped people count as one arrangement. Pick the group under "
+           "People to see each person\'s entries." if any_group else "")
     )
     you_owe = [r for r in rows if r.net_minor < 0]
     if you_owe:
         st.caption("You owe: " + ", ".join(r.person for r in you_owe) + ".")
 
-    st.markdown(
-        "**Open a group to see every entry**" if any_group
-        else "**Open a person to see every entry**"
-    )
     with st.container(key=f"khata-list-{key}"):
-        for g in display:
-            theirs = sorted(
-                [e for e in shown if e.person in g.people],
-                key=lambda e: (e.date, e.row or 0), reverse=True,
-            )
-            short = compact(g.net_minor, currency)
-            title = g.head + (f" + {len(g.people) - 1}" if g.grouped else "")
-            with st.expander(
-                f"{md_plain(title)}: {money(g.net_minor)}"
-                + (f" ({short})" if short else "")
-                + f", {len(theirs)} entr{'y' if len(theirs) == 1 else 'ies'}"
-            ):
-                if g.grouped:
-                    # Each person's own balance inside the arrangement. The group
-                    # total is what you chase; this is who actually holds it.
-                    st.caption("Inside this group:")
-                    inside = [r for r in rows if r.person in g.people]
-                    for r in sorted(inside, key=lambda r: -r.net_minor):
-                        st.markdown(
-                            f"- **{r.person}**: {money(r.net_minor)}"
-                            + (" *(the group head)*" if r.person == g.head else "")
-                        )
-                    st.divider()
-                for person in ([g.head] if not g.grouped else sorted(g.people)):
-                    if g.grouped:
-                        st.markdown(f"**{md_plain(person)}**")
-                    _settle_control(person, entries, currency, key)
-                entry_table(theirs, scope=f"{key}_{g.head}")
+        if len(picked) == 1:
+            # One person or group chosen: settling their balance sits right here,
+            # where the per-person panels used to hold it.
+            for person in sorted(families[picked[0]]):
+                _settle_control(person, entries, currency, key)
 
         with st.expander("Every ledger, separately"):
             ruled_table(
@@ -311,71 +291,67 @@ def render(entries: list[Entry], currency: Currency, key: str) -> None:
                 lead="Net owed",
             )
 
-    st.subheader("Money given per month")
+    st.subheader("Who the money went to")
     series = monthly_given(shown)
     if not series:
         st.info("No money went out in this period.")
     else:
-        frame = pd.DataFrame(series)
-        frame["Month"] = pd.to_datetime(frame["month"] + "-01")
-        frame["Amount"] = frame["amount_minor"] / 100
-        frame = frame.rename(columns={"person": "Person"})
-
+        given = (pd.DataFrame(series).groupby("person", as_index=False)["amount_minor"].sum()
+                 .sort_values("amount_minor", ascending=False))
+        given["Amount"] = given["amount_minor"] / 100
+        given["Share"] = given["amount_minor"] / given["amount_minor"].sum()
+        given = given.rename(columns={"person": "Person"})
         chart = (
-            alt.Chart(frame)
-            .mark_bar(cornerRadiusEnd=4)
+            alt.Chart(given)
+            .mark_arc(innerRadius=60)
             .encode(
-                x=alt.X("yearmonth(Month):T", title=None, axis=alt.Axis(format="%b %y")),
-                y=alt.Y(
-                    "Amount:Q",
-                    title=None,
-                    axis=alt.Axis(
-                        labelExpr=(
-                            f"'{currency.symbol}' + "
-                            "(datum.value >= 10000000 "
-                            "? format(datum.value / 10000000, '~r') + ' cr' "
-                            ": datum.value >= 100000 "
-                            "? format(datum.value / 100000, '~r') + ' L' "
-                            ": format(datum.value, '~s'))"
-                        )
-                        if currency.value == "INR"
-                        else alt.Undefined,
-                        format="~s" if currency.value != "INR" else alt.Undefined,
-                    ),
-                ),
-                color=alt.Color("Person:N", title=None, legend=alt.Legend(orient="top")),
-                xOffset=alt.XOffset("Person:N"),
+                theta=alt.Theta("Amount:Q", stack=True),
+                color=alt.Color("Person:N", title=None, sort=list(given["Person"]),
+                                legend=alt.Legend(orient="right")),
+                order=alt.Order("Amount:Q", sort="descending"),
                 tooltip=[
-                    alt.Tooltip("yearmonth(Month):T", title="Month", format="%b %Y"),
                     "Person:N",
                     alt.Tooltip("Amount:Q", title=f"Given ({currency.value})", format=",.2f"),
+                    alt.Tooltip("Share:Q", format=".0%"),
                 ],
             )
-            .properties(height=280)
+            .properties(height=300)
         )
         st.altair_chart(chart, width="stretch")
-
         with st.expander("View as table"):
-            pivot = frame.pivot_table(
-                index="month", columns="Person", values="amount_minor",
-                aggfunc="sum", fill_value=0,
-            )
             ruled_table(
-                [
-                    {"Month": month, **{name: money(int(v)) for name, v in row.items()}}
-                    for month, row in pivot.iterrows()
-                ],
-                numeric=tuple(pivot.columns),
+                [{"Person": r.Person, "Given": money(int(r.amount_minor)), "Share": f"{r.Share:.0%}"}
+                 for r in given.itertuples()],
+                numeric=("Given", "Share"),
             )
 
     # Open from the start and last on the page: the rows are the ledger, and a
     # long list belongs where it pushes nothing else out of reach.
-    st.subheader(f"All {len(shown)} entries")
-    st.caption("Newest first. Delete asks twice, because the sheet row goes for good.")
-    entry_table(
-        sorted(shown, key=lambda x: (x.date, x.row or 0), reverse=True),
-        scope=key,
-    )
+    st.subheader("Entries")
+    way_col, month_col, doc_col, sort_col = st.columns(4)
+    way = way_col.selectbox("Direction", list(DIRECTIONS), key=f"{key}_way")
+    months = sorted({f"{e.date:%Y-%m}" for e in shown}, reverse=True)
+    month = month_col.selectbox(
+        "Month", ["", *months], key=f"{key}_month",
+        format_func=lambda m: "All months" if not m else f"{date.fromisoformat(m + '-01'):%b %Y}")
+    docs = doc_col.selectbox("Attachment", list(ATTACHED), key=f"{key}_docs")
+    order = sort_col.selectbox("Sort", ENTRY_SORTS, key=f"{key}_sort")
+    listed = pick_entries(shown, direction=DIRECTIONS[way], month=month,
+                          attached=ATTACHED[docs], order=order)
+    st.caption(f"{len(listed)} of {len(shown)} entries. Delete asks twice, because "
+               "the sheet row goes for good.")
+    if listed:
+        # Exactly the rows on screen, in the same order, so the file and the page agree.
+        stem = f"ledger-{currency.value.lower()}-{date.today():%Y-%m-%d}"
+        excel_col, pdf_col, _ = st.columns([1, 1, 3])
+        excel_col.download_button(
+            "Download Excel", export.to_excel(listed, parents), file_name=f"{stem}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            key=f"{key}_xlsx", width="stretch")
+        pdf_col.download_button(
+            "Download PDF", export.to_pdf(listed, parents=parents), file_name=f"{stem}.pdf",
+            mime="application/pdf", key=f"{key}_pdf", width="stretch")
+    entry_table(listed, scope=key)
 
 
 # Both currencies always get a tab, so the one you have not used yet is still
