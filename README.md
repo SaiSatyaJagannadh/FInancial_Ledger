@@ -127,7 +127,7 @@ amounts, and there is no way to read that screen which is true.
 
 | Page | What it is for |
 |---|---|
-| **Ledger** | Totals, per-person balances, and a drill-down into anyone's entries. Filter by period, people and balance (still owes me, settled, I owe them); the interest line follows the people chosen |
+| **Ledger** | Totals, per-person balances, a pie of who the money went to, and the entries themselves: filter by direction, month and attachment, sort by date or amount, and download exactly those rows as Excel or PDF. Filter the page by period, people and balance; the interest line follows the people chosen |
 | **Add entry** | The form. Clears itself after a save, ready for the next one |
 | **Edit entries** | Find a row by person, ledger, year or free text, then change or remove it |
 | Anywhere entries are listed | Tick several rows and delete them in one confirmed step. The confirmation lists every one by name and figure, and each is archived to **Deleted** before it goes |

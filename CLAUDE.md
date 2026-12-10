@@ -538,6 +538,11 @@ a password change or a removed row ends the remembered sign-in, and a token with
 no claim is refused. If the tab cannot be read the person stays signed in, since a
 503 must not sign anyone out; a revoked token therefore still works during an outage.
 
+When a saved sign-in is present but refused, `_restore` keeps the reason in
+`_WHY` (no key, expired or wrong key, password claim mismatch) and the sign-in
+tab says it, never the token. A refresh that signs somebody out then explains
+itself instead of looking like the app forgot.
+
 Failed sign-ins (per normalised address) and sign-up words (once) earn a growing
 wait in process-wide state (`accounts.authenticate`, `check_signup_word`), checked
 before any hash. It is a wait, not a lock, so a stranger cannot lock the owner out.

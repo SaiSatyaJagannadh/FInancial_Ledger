@@ -288,3 +288,30 @@ def ledger_breakdown(entries: list[Entry]) -> list[dict]:
         )
     rows.sort(key=lambda r: -r["net_minor"])
     return rows
+
+
+#: How the Ledger page's entry list can be ordered.
+ENTRY_SORTS = ("Newest first", "Oldest first", "Largest amount", "Smallest amount")
+
+
+def pick_entries(entries: list[Entry], *, direction=None, month: str = "",
+                 attached: bool | None = None, order: str = "Newest first") -> list[Entry]:
+    """The entry list as filtered and ordered on the Ledger page.
+
+    `month` is "YYYY-MM" or "" for all; `attached` True keeps entries with a
+    document, False those without, None both. Ties keep sheet order, so two
+    entries on one day never swap places between reruns.
+    """
+    kept = [
+        e for e in entries
+        if (direction is None or e.direction is direction)
+        and (not month or f"{e.date:%Y-%m}" == month)
+        and (attached is None or bool(str(e.attachment or "").strip()) is attached)
+    ]
+    by, newest = {
+        "Newest first": (lambda e: (e.date, e.row or 0), True),
+        "Oldest first": (lambda e: (e.date, e.row or 0), False),
+        "Largest amount": (lambda e: (e.amount_minor, e.date), True),
+        "Smallest amount": (lambda e: (e.amount_minor, e.date), False),
+    }[order]
+    return sorted(kept, key=by, reverse=newest)
