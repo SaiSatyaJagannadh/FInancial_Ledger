@@ -323,11 +323,18 @@ def _restore() -> None:
         return
     if st.session_state.get(SIGNED_OUT):
         return
-    st.session_state[_RESTORED] = True
     try:
         token = str(st.context.cookies.get(COOKIE) or "")
     except Exception:  # noqa: BLE001 — no runtime, no cookies
         return
+    if not token:
+        # Streamlit Cloud does not forward cookies to the server on every load
+        # (a hard refresh arrived with none at all), so ask the browser itself.
+        # None means it has not answered yet: try again on the next run.
+        token = _browser_cookie()
+        if token is None:
+            return
+    st.session_state[_RESTORED] = True
     key = _remember_key()
     email, name = read_token(token, key)
     if token and not key:
@@ -344,6 +351,30 @@ def _restore() -> None:
     if email:
         st.session_state[SESSION] = email
         st.session_state[SESSION_NAME] = name or email
+
+
+_READER = None
+
+
+def _browser_cookie() -> str | None:
+    """The saved sign-in as the browser holds it, "" for none, None until it says.
+
+    A two-way component (`ledger/cookie_reader/index.html`), served from the
+    app's own origin, so the page can read the cookie the server was not sent.
+    """
+    global _READER
+    try:
+        if _READER is None:
+            from pathlib import Path
+
+            import streamlit.components.v1 as components
+
+            _READER = components.declare_component(
+                "ledger_cookie_reader", path=str(Path(__file__).parent / "cookie_reader"))
+        value = _READER(name=COOKIE, key="ledger_cookie_reader", default=None)
+    except Exception:  # noqa: BLE001 — no runtime: behave as if there is no cookie
+        return ""
+    return None if value is None else str(value)
 
 
 def _flush_cookie() -> None:
