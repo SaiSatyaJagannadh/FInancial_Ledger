@@ -4,7 +4,7 @@ Streamlit Cloud only runs while somebody has the app open, so it cannot send
 anything on a schedule. `.github/workflows/weekly-interest.yml` runs this from
 GitHub Actions instead:
 
-    python -m ledger.weekly --send
+    python -m ledger.weekly --send [--fortnightly]
 
 It reads two environment variables, both GitHub secrets:
 
@@ -24,7 +24,7 @@ from __future__ import annotations
 import os
 import sys
 import tomllib
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from ledger import interest, notify, store
 from ledger.money import Currency, format_money
@@ -80,6 +80,17 @@ def send(environ=os.environ, today: date | None = None) -> str:
     return notify.last_error()
 
 
+#: A Monday the email went out. GitHub cron cannot say "every other week", so
+#: it runs every Monday and `due_week` skips the weeks in between.
+ANCHOR = date(2026, 12, 14)
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def due_week(day: date) -> bool:
+    """True in a week the scheduled email goes out: every second week from ANCHOR."""
+    return ((day - ANCHOR).days // 7) % 2 == 0
+
+
 #: The workflow the Weekly email page starts. A fork sets `[github] repo`.
 REPO = "SaiSatyaJagannadh/FInancial_Ledger"
 WORKFLOW = "weekly-interest.yml"
@@ -90,7 +101,7 @@ def github(secrets: dict | None) -> dict | None:
 
     The token needs only "Actions: read and write" on this one repository. With
     it, the Weekly email page can start the job; without it the job still runs
-    every Monday.
+    every other Monday.
     """
     section = (secrets or {}).get("github") or {}
     try:
@@ -138,12 +149,23 @@ def recent_runs(config: dict, count: int = 5) -> list[dict]:
         runs = reply.json().get("workflow_runs", [])
     except Exception:  # noqa: BLE001
         return []
-    return [{
-        "started": (r.get("created_at") or "")[:16].replace("T", " ") + " UTC",
-        "how": "Every Monday" if r.get("event") == "schedule" else "Sent by hand",
-        "result": {"success": "Sent", "failure": "Not sent"}.get(
-            r.get("conclusion") or "", (r.get("status") or "").replace("_", " ")),
-    } for r in runs]
+    return [_row(r) for r in runs]
+
+
+def _row(r: dict) -> dict:
+    try:
+        started = datetime.fromisoformat((r.get("created_at") or "").replace("Z", "+00:00"))
+        started = started.astimezone(IST)
+        when = started.strftime("%Y-%m-%d %H:%M IST")
+    except ValueError:
+        started, when = None, ""
+    scheduled = r.get("event") == "schedule"
+    result = {"success": "Sent", "failure": "Not sent"}.get(
+        r.get("conclusion") or "", (r.get("status") or "").replace("_", " "))
+    if scheduled and result == "Sent" and started and not due_week(started.date()):
+        result = "Skipped (off week)"
+    return {"started": when, "how": "Every other Monday" if scheduled else "Sent by hand",
+            "result": result}
 
 
 def demo() -> None:
@@ -167,11 +189,21 @@ def demo() -> None:
     assert "not valid TOML" in send({"LEDGER_SECRETS_TOML": "[notify"})
     assert github({}) is None and github({"github": {"token": " "}}) is None
     assert github({"github": {"token": "t"}}) == {"token": "t", "repo": REPO}
+    assert due_week(ANCHOR) and not due_week(date(2026, 12, 21))
+    assert due_week(date(2026, 12, 28)) and due_week(date(2026, 12, 29))  # a late run
+    assert not due_week(date(2026, 12, 7))
+    late = _row({"created_at": "2026-12-21T14:01:40Z", "event": "schedule",
+                 "conclusion": "success"})
+    assert late == {"started": "2026-12-21 19:31 IST", "how": "Every other Monday",
+                    "result": "Skipped (off week)"}, late
     print("weekly: ok")
 
 
 if __name__ == "__main__":
     if "--send" in sys.argv:
+        if "--fortnightly" in sys.argv and not due_week(datetime.now(IST).date()):
+            print("off week: not sent")
+            raise SystemExit(0)
         why = send()
         print("sent" if not why else f"not sent: {why}")
         raise SystemExit(1 if why else 0)

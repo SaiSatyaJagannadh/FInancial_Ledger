@@ -2,7 +2,7 @@ name: Weekly interest email
 
 on:
   schedule:
-    - cron: "30 3 * * 1"   # Mondays 03:30 UTC = 09:00 in India
+    - cron: "30 4 * * 1"   # Mondays 04:30 UTC = 10:00 in India; every other one sends
   workflow_dispatch:        # "Run workflow" button, to test it now
 
 permissions:
@@ -22,4 +22,5 @@ jobs:
         env:
           LEDGER_SECRETS_TOML: ${{ secrets.LEDGER_SECRETS_TOML }}
           WEEKLY_EXTRA_TO: ${{ secrets.WEEKLY_EXTRA_TO }}
-        run: python -m ledger.weekly --send
+        # A scheduled run sends every other week; Send now always sends.
+        run: python -m ledger.weekly --send ${{ github.event_name == 'schedule' && '--fortnightly' || '' }}

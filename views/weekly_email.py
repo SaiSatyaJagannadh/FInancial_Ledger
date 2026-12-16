@@ -17,14 +17,14 @@ from ledger.ui import ruled_table, styles
 styles()
 
 st.title("Weekly email")
-st.caption("Every Monday at 9:00 AM India time, GitHub emails the interest still "
+st.caption("Every other Monday at 10:00 AM India time, GitHub emails the interest still "
            "due to you and the extra addresses. Send one now, or see what it will say.")
 
 secrets = store._secrets()
 config = weekly.github(secrets)
 if config is None:
     st.info("To send from here, add a `[github]` section with a `token` to the app's "
-            "secrets. The Monday email runs either way.")
+            "secrets. The scheduled email runs either way.")
 else:
     if st.button("Send now", type="primary"):
         why = weekly.trigger(config)
