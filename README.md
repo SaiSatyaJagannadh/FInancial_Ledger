@@ -173,7 +173,7 @@ Verify the email setup without showing anybody the password:
 
 ## Weekly interest email
 
-Every Monday at 09:00 IST, GitHub Actions emails the interest still due, the
+Every other Monday at 10:00 IST, GitHub Actions emails the interest still due, the
 same figures as the Interest page, to the `[notify]` address and one more.
 Streamlit Cloud cannot run anything on a schedule, so this runs on GitHub
 instead. Add two secrets under the repo's **Settings → Secrets and variables →

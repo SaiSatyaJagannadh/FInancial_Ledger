@@ -661,7 +661,9 @@ two notices. Both are true; the second reads `moved_to: — → Vihar`.
 - PDF exports print `INR`/`USD` rather than `₹` — fpdf's core fonts are
   latin-1 and the glyph raises.
 - **The weekly interest email** is `ledger/weekly.py`, run by
-  `.github/workflows/weekly-interest.yml` on Mondays at 09:00 IST, because
+  `.github/workflows/weekly-interest.yml` every other Monday at 10:00 IST (it runs
+  weekly and `weekly.due_week` skips alternate weeks; GitHub often starts a
+  scheduled run hours late), because
   Streamlit Cloud cannot run anything on a schedule. It reads the GitHub secrets
   `LEDGER_SECRETS_TOML` (the app's secrets file) and `WEEKLY_EXTRA_TO`, uses
   `interest.still_due` so it matches the page, and refuses to send "nothing due"
